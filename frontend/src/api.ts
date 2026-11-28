@@ -1,7 +1,10 @@
-export type Event = { id: string; title: string; description: string; starts_at: string; location: string; address: string; capacity: number; status: 'draft' | 'published'; registered: number; has_image: boolean; tags: string[]; quiz_id: string | null }
+export type Event = { id: string; title: string; description: string; starts_at: string; location: string; address: string; capacity: number; status: 'draft' | 'published'; registered: number; has_image: boolean; tags: string[]; quiz_id: string | null; closed: boolean; quiz_state:'ready'|'running'|'finished'|'closed' }
 export type Question = { id:string; kind:'choice'|'text'; prompt:string; answers:string[]; correct_answer:string; tags:string[]; images:string[]; quiz_count:number; last_used:string|null; use_count:number }
 export type QuizItem = { type:'question'; question_id:string } | { type:'pause'; minutes:number } | { type:'group'; title:string; question_ids:string[] }
-export type Quiz = { id:string; title:string; description:string; timeline:QuizItem[]; created_at:string; updated_at:string }
+export type Quiz = { id:string; title:string; description:string; timeline:QuizItem[]; tags:string[]; created_at:string; updated_at:string }
+export type ResultRow = { registration_id:string; team_name:string; score_half:number|null }
+export type Results = { teams:ResultRow[]; announced:boolean; published:boolean }
+export type PublishedQuiz = { quiz:Pick<Quiz,'title'|'description'|'timeline'|'tags'>; questions:Pick<Question,'id'|'kind'|'prompt'|'answers'|'correct_answer'|'images'>[] }
 export type PublicTeam = { id: string; team_name: string; member_count: number }
 export type Registration = { id: string; team_name: string; member_count: number; user_id: string }
 export type TeamWithCaptain = Registration & { captain_name: string; captain_email: string }

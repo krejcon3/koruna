@@ -1,0 +1,12 @@
+<script setup lang="ts">
+import { computed,onMounted,ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { api,type PublishedQuiz } from '../api'
+import { presentationItems } from '../quizPresentation'
+const id=String(useRoute().params.id), data=ref<PublishedQuiz|null>(null),error=ref(''),loading=ref(true),letters=['A','B','C','D']
+const items=computed(()=>data.value?presentationItems(data.value.quiz.timeline):[])
+function question(id:string){return data.value?.questions.find(q=>q.id===id)}
+function image(id:string,slot:string){return `/api/events/${encodeURIComponent(id)}/publication/images/${id}/${slot}`}
+onMounted(async()=>{try{data.value=await api<PublishedQuiz>('/events/'+id+'/publication')}catch(e){error.value=(e as Error).message}finally{loading.value=false}})
+</script>
+<template><main class="wrap manage-page"><RouterLink class="back-link" :to="'/akce/'+id">← Zpět na akci</RouterLink><p v-if="loading">Načítáme kvíz…</p><p v-else-if="error" class="form-error" role="alert">{{error}}</p><template v-else-if="data"><div class="eyebrow"><span class="spark">✳</span> ODEHRANÝ KVÍZ</div><h1>{{data.quiz.title}}<span class="orange">.</span></h1><p>{{data.quiz.description}}</p><template v-for="(item,index) in items" :key="index"><section v-if="item.type==='question' && question(item.questionId)" class="form-card published-question"><div class="slide-kicker">OTÁZKA {{item.number}}<template v-if="item.group"> · {{item.group}}</template></div><h2>{{question(item.questionId)?.prompt}}</h2><img v-if="question(item.questionId)?.images.includes('prompt')" :src="image(item.questionId,'prompt')" alt="Obrázek k otázce"/><div v-if="question(item.questionId)?.kind==='choice'" class="published-answers"><div v-for="(answer,i) in question(item.questionId)?.answers" :key="i" :class="{'correct-answer':letters[i]?.toLowerCase()===question(item.questionId)?.correct_answer}"><strong>{{letters[i]}}.</strong> {{answer}} <img v-if="question(item.questionId)?.images.includes(letters[i]!.toLowerCase())" :src="image(item.questionId,letters[i]!.toLowerCase())" :alt="'Obrázek k odpovědi '+letters[i]"/><span v-if="letters[i]?.toLowerCase()===question(item.questionId)?.correct_answer">Správná odpověď</span></div></div><div v-else class="published-solution"><strong>Správná odpověď:</strong> {{question(item.questionId)?.correct_answer}}<img v-if="question(item.questionId)?.images.includes('answer')" :src="image(item.questionId,'answer')" alt="Obrázek správné odpovědi"/></div></section></template></template></main></template>

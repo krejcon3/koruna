@@ -16,6 +16,8 @@ pub struct Event {
     has_image: bool,
     tags: Vec<String>,
     quiz_id: Option<Uuid>,
+    closed: bool,
+    quiz_state: String,
 }
 #[derive(Deserialize)]
 pub struct EventInput {
@@ -50,7 +52,7 @@ pub struct TeamWithCaptain {
     captain_name: String,
     captain_email: String,
 }
-const EVENT_SELECT: &str = "SELECT e.id,e.title,e.description,e.starts_at,e.location,e.address,e.capacity,e.status,e.tags,e.quiz_id,(e.image_data IS NOT NULL) AS has_image,(SELECT count(*) FROM registrations r WHERE r.event_id=e.id) AS registered FROM events e";
+const EVENT_SELECT: &str = "SELECT e.id,e.title,e.description,e.starts_at,e.location,e.address,e.capacity,e.status,e.tags,e.quiz_id,e.quiz_state,EXISTS(SELECT 1 FROM event_publications p WHERE p.event_id=e.id) AS closed,(e.image_data IS NOT NULL) AS has_image,(SELECT count(*) FROM registrations r WHERE r.event_id=e.id) AS registered FROM events e";
 fn bad(msg: &'static str) -> ApiError {
     ApiError(StatusCode::BAD_REQUEST, msg)
 }
@@ -126,7 +128,7 @@ pub async fn list_events(
         format!("{EVENT_SELECT} ORDER BY e.starts_at")
     } else {
         format!(
-            "{EVENT_SELECT} WHERE e.status='published' AND e.starts_at>now() ORDER BY e.starts_at"
+            "{EVENT_SELECT} WHERE e.status='published' AND (e.starts_at>now() OR EXISTS(SELECT 1 FROM event_publications p WHERE p.event_id=e.id)) ORDER BY e.starts_at"
         )
     };
     Ok(Json(
@@ -174,7 +176,7 @@ pub async fn update_event(
     validate_event(&e)?;
     let mut tx = s.db.begin().await.map_err(internal)?;
     let current = lock_event(&mut tx, id).await?;
-    if current.1 <= Utc::now() {
+    if current.4 != "ready" {
         return Err(bad("Proběhlou akci nelze upravovat."));
     }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM registrations WHERE event_id=$1")
@@ -194,8 +196,8 @@ pub async fn update_event(
 async fn lock_event(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     id: Uuid,
-) -> ApiResult<(String, DateTime<Utc>, i32)> {
-    sqlx::query_as("SELECT status,starts_at,capacity FROM events WHERE id=$1 FOR UPDATE")
+) -> ApiResult<(String, DateTime<Utc>, i32, bool, String)> {
+    sqlx::query_as("SELECT status,starts_at,capacity,EXISTS(SELECT 1 FROM event_publications p WHERE p.event_id=events.id),quiz_state FROM events WHERE id=$1 FOR UPDATE")
         .bind(id)
         .fetch_optional(&mut **tx)
         .await
@@ -224,8 +226,8 @@ pub async fn save_registration(
     let u = session_user(&s, &headers).await?;
     validate_team(&t)?;
     let mut tx = s.db.begin().await.map_err(internal)?;
-    let (status, start, capacity) = lock_event(&mut tx, id).await?;
-    if status != "published" || start <= Utc::now() {
+    let (status, start, capacity, closed, quiz_state) = lock_event(&mut tx, id).await?;
+    if status != "published" || start <= Utc::now() || closed || quiz_state != "ready" {
         return Err(bad("Registrace na tuto akci není otevřená."));
     }
     let existing=sqlx::query_as::<_,Registration>("SELECT id,team_name,member_count,user_id FROM registrations WHERE event_id=$1 AND user_id=$2").bind(id).bind(u.id).fetch_optional(&mut *tx).await.map_err(internal)?;
@@ -257,8 +259,8 @@ pub async fn cancel_registration(
     check_origin(&headers)?;
     let u = session_user(&s, &headers).await?;
     let mut tx = s.db.begin().await.map_err(internal)?;
-    let (_, start, _) = lock_event(&mut tx, id).await?;
-    if start <= Utc::now() {
+    let (_, start, _, closed, quiz_state) = lock_event(&mut tx, id).await?;
+    if start <= Utc::now() || closed || quiz_state != "ready" {
         return Err(bad("Po začátku akce už nelze registraci zrušit."));
     }
     sqlx::query("DELETE FROM registrations WHERE event_id=$1 AND user_id=$2")
@@ -289,8 +291,8 @@ pub async fn moderator_update_registration(
     moderator(&s, &headers).await?;
     validate_team(&t)?;
     let mut tx = s.db.begin().await.map_err(internal)?;
-    let (_, start, _) = lock_event(&mut tx, id).await?;
-    if start <= Utc::now() {
+    let (_, _, _, closed, quiz_state) = lock_event(&mut tx, id).await?;
+    if closed || quiz_state != "ready" {
         return Err(bad("Po začátku akce už nelze registraci upravit."));
     }
     let r=sqlx::query_as::<_,Registration>("UPDATE registrations SET team_name=$3,member_count=$4 WHERE event_id=$1 AND id=$2 RETURNING id,team_name,member_count,user_id").bind(id).bind(rid).bind(t.team_name.trim()).bind(t.member_count).fetch_optional(&mut *tx).await.map_err(internal)?.ok_or(ApiError(StatusCode::NOT_FOUND,"Registrace nebyla nalezena."))?;
@@ -330,7 +332,7 @@ pub async fn put_image(
     }
     let mime = image_type(&bytes).ok_or(bad("Použijte obrázek JPEG, PNG nebo WebP."))?;
     let result = sqlx::query(
-        "UPDATE events SET image_data=$2,image_type=$3 WHERE id=$1 AND starts_at>now()",
+        "UPDATE events SET image_data=$2,image_type=$3 WHERE id=$1 AND quiz_state='ready' AND NOT EXISTS(SELECT 1 FROM event_publications p WHERE p.event_id=events.id)",
     )
     .bind(id)
     .bind(bytes)
@@ -351,7 +353,7 @@ pub async fn delete_image(
     check_origin(&headers)?;
     moderator(&s, &headers).await?;
     let result = sqlx::query(
-        "UPDATE events SET image_data=NULL,image_type=NULL WHERE id=$1 AND starts_at>now()",
+        "UPDATE events SET image_data=NULL,image_type=NULL WHERE id=$1 AND quiz_state='ready' AND NOT EXISTS(SELECT 1 FROM event_publications p WHERE p.event_id=events.id)",
     )
     .bind(id)
     .execute(&s.db)
@@ -439,4 +441,19 @@ pub async fn list_public_teams(
     .await
     .map_err(internal)?;
     Ok(Json(teams))
+}
+
+pub async fn start_quiz(State(s):State<AppState>, headers:HeaderMap, Path(id):Path<Uuid>) -> ApiResult<Json<Event>> {
+    check_origin(&headers)?;
+    moderator(&s,&headers).await?;
+    let updated=sqlx::query("UPDATE events e SET quiz_state='running' WHERE e.id=$1 AND e.quiz_state='ready' AND e.status='published' AND EXISTS(SELECT 1 FROM quizzes q WHERE q.id=e.quiz_id AND jsonb_array_length(q.timeline)>0)").bind(id).execute(&s.db).await.map_err(internal)?;
+    if updated.rows_affected()==0 { return Err(bad("Zahájit lze pouze připravený kvíz zveřejněné akce s neprázdným programem.")); }
+    Ok(Json(fetch_event(&s.db,id).await?))
+}
+pub async fn finish_quiz(State(s):State<AppState>, headers:HeaderMap, Path(id):Path<Uuid>) -> ApiResult<Json<Event>> {
+    check_origin(&headers)?;
+    moderator(&s,&headers).await?;
+    let updated=sqlx::query("UPDATE events SET quiz_state='finished' WHERE id=$1 AND quiz_state='running'").bind(id).execute(&s.db).await.map_err(internal)?;
+    if updated.rows_affected()==0 { return Err(bad("Ukončit lze pouze spuštěný kvíz.")); }
+    Ok(Json(fetch_event(&s.db,id).await?))
 }

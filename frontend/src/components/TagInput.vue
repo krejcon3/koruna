@@ -1,0 +1,14 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import AppInput from './AppInput.vue'
+const props=withDefaults(defineProps<{modelValue:string[]; suggestions?:string[]; id:string}>(),{suggestions:()=>[]})
+const emit=defineEmits<{ 'update:modelValue':[string[]]; error:[string] }>()
+const input=ref(''),open=ref(false),active=ref(-1)
+const options=computed(()=>{const query=input.value.trim().toLocaleLowerCase('cs');if(!query||!open.value)return [];const seen=new Set<string>();return props.suggestions.filter(tag=>{const key=tag.toLocaleLowerCase('cs');if(seen.has(key)||props.modelValue.some(t=>t.toLocaleLowerCase('cs')===key))return false;seen.add(key);return key.includes(query)}).slice(0,8)})
+function add(value:string):boolean{const tag=value.trim();if(!tag)return true;if(tag.length>40){emit('error','Štítek může mít nejvýše 40 znaků.');return false}if(props.modelValue.some(t=>t.toLocaleLowerCase('cs')===tag.toLocaleLowerCase('cs'))){input.value='';open.value=false;return true}if(props.modelValue.length>=10){emit('error','Lze přidat nejvýše 10 štítků.');return false}emit('update:modelValue',[...props.modelValue,tag]);emit('error','');input.value='';open.value=false;active.value=-1;return true}
+function update(value:string){input.value=value;open.value=true;active.value=-1}
+function accept(){return add(active.value>=0 ? options.value[active.value] || input.value : input.value)}
+function remove(tag:string){emit('update:modelValue',props.modelValue.filter(t=>t!==tag))}
+defineExpose({commit:accept})
+</script>
+<template><div class="field"><label :for="id">Štítky kvízu <span class="field-optional">(nepovinné)</span></label><div v-if="modelValue.length" class="tag-editor-list"><span v-for="tag in modelValue" :key="tag" class="tag-editor-chip">{{tag}}<button type="button" :aria-label="'Odebrat štítek '+tag" @click="remove(tag)">×</button></span></div><div class="tag-entry"><div class="tag-editor-input"><AppInput :id="id" :model-value="input" :maxlength="40" placeholder="Začněte psát štítek" role="combobox" aria-autocomplete="list" :aria-controls="id+'-suggestions'" :aria-expanded="options.length>0" :aria-activedescendant="active>=0 ? id+'-option-'+active : undefined" @update:model-value="update" @focus="open=true" @keydown.down.prevent="active=options.length ? (active+1)%options.length : -1" @keydown.enter.prevent="accept" @keydown.esc="open=false"/><button class="outline-button" type="button" @click="accept">Přidat</button></div><ul v-if="options.length" :id="id+'-suggestions'" class="tag-suggestion-list" role="listbox"><li v-for="(tag,index) in options" :id="id+'-option-'+index" :key="tag" role="option" :aria-selected="index===active" @mousedown.prevent="add(tag)">{{tag}}</li></ul><p class="image-help">Vyberte nápovědu nebo napište vlastní štítek a stiskněte Enter.</p></div></div></template>

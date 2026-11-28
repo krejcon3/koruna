@@ -242,6 +242,7 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<
 mod events;
 mod questions;
 mod quizzes;
+mod results;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -278,6 +279,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/auth/login", post(login))
         .route("/api/auth/me", get(me))
         .route("/api/auth/logout", post(logout))
+        .route("/api/me/results", get(results::my_results))
         .route(
             "/api/events",
             get(events::list_events).post(events::create_event),
@@ -325,6 +327,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/quizzes", get(quizzes::list).post(quizzes::create))
         .route("/api/quizzes/{id}", get(quizzes::get).put(quizzes::update))
         .route("/api/events/{id}/quiz", put(quizzes::assign_event))
+        .route("/api/events/{id}/quiz/start", post(events::start_quiz))
+        .route("/api/events/{id}/quiz/finish", post(events::finish_quiz))
+        .route("/api/events/{id}/results", get(results::get).put(results::save))
+        .route("/api/events/{id}/results/announce", post(results::announce))
+        .route("/api/events/{id}/publication", get(results::publication).post(results::publish))
+        .route("/api/events/{id}/publication/images/{question_id}/{slot}", get(results::image))
         .layer(DefaultBodyLimit::max(5 * 1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .with_state(state);

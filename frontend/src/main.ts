@@ -17,6 +17,10 @@ import QuestionBankView from './views/QuestionBankView.vue'
 import QuestionFormView from './views/QuestionFormView.vue'
 import QuizListView from './views/QuizListView.vue'
 import QuizFormView from './views/QuizFormView.vue'
+import QuizPresenterView from './views/QuizPresenterView.vue'
+import QuizProjectionView from './views/QuizProjectionView.vue'
+import ResultsView from './views/ResultsView.vue'
+import PublishedQuizView from './views/PublishedQuizView.vue'
 import './assets/main.css'
 
 const preset = definePreset(Aura, { semantic: { primary: { 50: '#eef4fd', 100: '#dce9fb', 200: '#bfd5f6', 300: '#90b7ed', 400: '#5c91de', 500: '#356ec5', 600: '#244e9c', 700: '#1c4184', 800: '#19386c', 900: '#153360', 950: '#102347' } } })
@@ -24,9 +28,13 @@ const router = createRouter({ history: createWebHistory(), scrollBehavior(to) { 
   { path: '/', component: HomeView }, { path: '/prihlaseni', component: AuthView, props: { mode: 'login' } },
   { path: '/registrace', component: AuthView, props: { mode: 'register' } }, { path: '/ucet', component: AccountView },
   { path: '/akce/:id', component: EventView },
+  { path: '/akce/:id/kviz', component: PublishedQuizView },
   { path: '/sprava', component: AdminDashboardView, meta: { admin: true } },
   { path: '/sprava/akce', component: EventAdminView, meta: { admin: true } },
   { path: '/sprava/akce/nova', component: EventFormView, meta: { admin: true } },
+  { path: '/sprava/akce/:id/vysledky', component: ResultsView, meta: { admin: true } },
+  { path: '/sprava/akce/:id/moderovat', component: QuizPresenterView, meta: { admin: true } },
+  { path: '/sprava/akce/:id/projekce', component: QuizProjectionView, meta: { admin: true, projection: true } },
   { path: '/sprava/akce/:id/upravit', component: EventFormView, meta: { admin: true } },
   { path: '/sprava/akce/:id', component: EventView, meta: { admin: true } },
   { path: '/sprava/otazky', component: QuestionBankView, meta: { admin: true } },

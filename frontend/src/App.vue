@@ -8,4 +8,4 @@ const route = useRoute()
 import { auth } from './auth'
 onMounted(() => auth.load())
 </script>
-<template><AdminLayout v-if="route.meta.admin"><RouterView/></AdminLayout><template v-else><div class="prototype">ÚJEZDSKÁ KORUNA <span>·</span> připravujeme pro vás</div><AppHeader/><RouterView/><AppFooter/></template></template>
+<template><RouterView v-if="route.meta.projection"/><AdminLayout v-else-if="route.meta.admin"><RouterView/></AdminLayout><template v-else><div class="prototype">ÚJEZDSKÁ KORUNA <span>·</span> připravujeme pro vás</div><AppHeader/><RouterView/><AppFooter/></template></template>

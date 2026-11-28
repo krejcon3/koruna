@@ -1,0 +1,1 @@
+ALTER TABLE quizzes ADD COLUMN tags TEXT[] NOT NULL DEFAULT '{}';
