@@ -1,0 +1,1 @@
+<template><main class="account-page wrap"><div class="eyebrow"><span class="spark">✳</span> TADY NIC NENÍ</div><h1>Tohle byla těžká otázka.</h1><p>Stránku jsme nenašli.</p><RouterLink class="button primary" to="/">Zpět na úvod</RouterLink></main></template>

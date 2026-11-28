@@ -1,0 +1,1 @@
+<template><footer class="wrap footer"><RouterLink class="footer-brand" to="/">újezdská koruna<span>.</span></RouterLink><p>Kvízové večery pro všechny, kdo si rádi hrají.</p><span>ÚJEZD U CERHOVIC</span></footer></template>
