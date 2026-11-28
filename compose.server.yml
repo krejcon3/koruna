@@ -1,0 +1,58 @@
+name: koruna
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: koruna
+      POSTGRES_USER: koruna
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Nastavte POSTGRES_PASSWORD v serverovém .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U koruna -d koruna"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
+    restart: unless-stopped
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://koruna:${POSTGRES_PASSWORD}@db:5432/koruna
+      COOKIE_SECURE: "true"
+      RUST_LOG: koruna_api=info,tower_http=info
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    depends_on: [api]
+    networks: [internal, proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.koruna.rule=Host(`koruna.ondrejkrejcir.cz`)
+      - traefik.http.routers.koruna.entrypoints=websecure
+      - traefik.http.routers.koruna.tls.certresolver=letsencrypt
+      - traefik.http.routers.koruna.priority=10
+      - traefik.http.routers.koruna.service=koruna
+      - traefik.http.services.koruna.loadbalancer.server.port=80
+      - traefik.http.routers.koruna-auth.rule=Host(`koruna.ondrejkrejcir.cz`) && (Path(`/api/auth/login`) || Path(`/api/auth/register`))
+      - traefik.http.routers.koruna-auth.entrypoints=websecure
+      - traefik.http.routers.koruna-auth.tls.certresolver=letsencrypt
+      - traefik.http.routers.koruna-auth.priority=20
+      - traefik.http.routers.koruna-auth.service=koruna
+      - traefik.http.routers.koruna-auth.middlewares=koruna-auth-limit
+      - traefik.http.middlewares.koruna-auth-limit.ratelimit.average=12
+      - traefik.http.middlewares.koruna-auth-limit.ratelimit.period=1m
+      - traefik.http.middlewares.koruna-auth-limit.ratelimit.burst=12
+    restart: unless-stopped
+networks:
+  proxy:
+    external: true
+  internal:
+    internal: true
+volumes:
+  db-data:
