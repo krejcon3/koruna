@@ -22,6 +22,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      default:
+        aliases: [koruna-api-internal]
     restart: unless-stopped
   web:
     build: ./frontend
